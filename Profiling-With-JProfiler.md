@@ -14,7 +14,7 @@ Knuth's sentence is usually quoted at half length, as a license to never think
 about performance. Quoted in full, it is a *measurement instruction*: most code
 does not matter, some code matters enormously, and the whole game is telling
 the two apart. The profiler is precisely the instrument that finds the critical
-3% — this lecture is about asking it the right questions.
+3% — this course is about asking it the right questions.
 
 ## Four guesses, three of them wrong
 
@@ -30,8 +30,7 @@ throughput 8983 tx/s
 ```
 
 Nine thousand transactions per second, for parsing a line and putting a record
-in a map. Before we attach anything, four educated guesses from the room —
-all of them plausible, all of them defended in real code reviews:
+in a map. Before we attach anything, four educated guesses — all of them plausible:
 
 1. *"It's the timestamp parsing — date/time formatting is notoriously slow."*
 2. *"It's the string splitting — regexes on every line."*
@@ -68,7 +67,7 @@ me@java-dev:~/java-profiling-gc$ java -cp target/classes sebfisch.probes.CpuHots
 ...
 ```
 
-## 1. Getting attached (20 min)
+## 1. Getting attached
 
 JProfiler reaches a JVM in two ways. **Launching** the JVM under the profiler
 loads the profiling agent (`-agentpath:…/libjprofilerti.so`) at startup —
@@ -81,15 +80,13 @@ allocations or need exact invocation counts.
 For daily work the **Eclipse integration** removes the choice entirely:
 JProfiler's plugin adds *Profile As* next to *Run As* and *Debug As*, so the
 statement service launches under the profiler straight from the workbench with
-the session configured from the launch configuration. This is the workflow to
-make habitual — profiling should cost one right-click, not a setup ritual.
+the session configured from the launch configuration.
 
 Two more concepts before the views. **Session settings** decide which classes
 are your code (filters: `sebfisch.*` is "own code" here) — get this wrong and
 every view is a wall of library frames. And **snapshots** (`.jps` files) are
 the unit of sharing: a snapshot attached to a ticket lets a colleague open
 *your* recorded session, walk *your* call tree, and check *your* claim.
-Attach a snapshot to the ticket, not a screenshot.
 
 For JVMs you cannot click on — containers, remote hosts, production incidents
 — the same agent supports remote attach through an exposed port, and
@@ -100,7 +97,7 @@ page. In this repository's dev container, `JPROFILER=1 run/<script>.sh`
 launches any run script with the staged agent loaded, waiting on forwarded
 port 8849 for the host GUI to attach.
 
-## 2. CPU: where does the time go? (35 min)
+## 2. CPU: where does the time go?
 
 The first real content is a choice most people never make consciously:
 **sampling vs instrumentation**.
@@ -116,7 +113,7 @@ The first real content is a choice most people never make consciously:
   hot methods: exactly the ones you are hunting. Broad instrumentation can
   slow an application several-fold and, worse, *redistribute* its profile.
 
-The default advice, worth writing down: **sample first; instrument narrowly
+The default advice: **sample first; instrument narrowly
 (a handful of classes) only when you need call counts; never instrument
 broadly.**
 
@@ -143,7 +140,7 @@ shows a flat, wide profile — many small contributors, no spine — and *that*
 is what you should expect to see most of the time. Knowing what healthy looks
 like is half the skill; it is what licenses you to stop.
 
-## 3. Memory: who allocates, and who holds on? (35 min)
+## 3. Memory: who allocates, and who holds on?
 
 Two different questions, two different tools — conflating them is the most
 common memory-analysis mistake.
@@ -179,11 +176,10 @@ Below both tools sits the **GC telemetry** (the Memory and GC probes'
 timelines): heap after collection over time, collection frequency, time spent
 in GC. A sawtooth whose valleys rise is a leak; a sawtooth with frantic teeth
 and flat valleys is churn. These two numbers — **allocation rate** and
-**live-set size** — are the two workload parameters the whole second half of
-the day runs on. Write them down when you measure them; the handover is
-literal.
+**live-set size** — are the two workload parameters the second half of
+the course runs on.
 
-## 4. Threads and monitors: why is nothing happening? (20 min)
+## 4. Threads and monitors: why is nothing happening?
 
 The **Thread History** view draws every thread as a horizontal band over time,
 colored by state: green (running), yellow (waiting), red (blocked on a
@@ -202,12 +198,11 @@ T1.4.
 
 See also: [java-concurrency-basics](https://github.com/sebfisch/java-concurrency-basics)
 for the concurrency concepts themselves — lock granularity, concurrent
-collections, executors. Here we only *find* the lock; designing it away is
-that course's topic.
+collections, executors.
 
-## 5. Honesty about limits (10 min)
+## 5. Honesty about limits
 
-Five things the profiler will not tell you, so this lecture has to:
+Five things the profiler will not tell you:
 
 1. **The observer effect.** A measured program is not the unmeasured program.
    Sampling distorts little, instrumentation more, allocation recording more
@@ -221,8 +216,7 @@ Five things the profiler will not tell you, so this lecture has to:
 3. **Profilers find, benchmarks compare.** Wall-time from a profiler run is
    evidence for *where* a problem is, not for *how much faster* candidate A is
    than candidate B. Comparing solutions rigorously is what
-   [JMH](https://openjdk.org/projects/code-tools/jmh/) is for — deliberately
-   not taught today, deliberately named so you know where to go.
+   [JMH](https://openjdk.org/projects/code-tools/jmh/) is for.
 4. **JFR/JMC is the production complement.** JDK Flight Recorder is built into
    the JVM, cheap enough to leave on in production, and JDK Mission Control
    reads its recordings; JProfiler can also open JFR snapshots. Interactive
@@ -231,6 +225,6 @@ Five things the profiler will not tell you, so this lecture has to:
    *without JProfiler* notes show the JFR/JMC route for every finding.
 5. **Percentiles, never averages** for anything latency-shaped. An average
    latency is a number nobody experiences; the p99 is one in a hundred
-   requests. This becomes load-bearing after lunch.
+   requests.
 
 Continue with the [[Profiling Exercises]].

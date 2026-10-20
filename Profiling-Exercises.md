@@ -2,8 +2,8 @@
 
 The statement service ships with four planted performance defects, D1–D4.
 Each is the textbook case for one JProfiler view group, and each task below
-convicts one of them. The tasks are graded: do them in order, skip the stretch
-task without guilt. Record your numbers in `worksheet.md` — the discussion
+convicts one of them. The tasks are graded: do them in order, you can skip the last
+task. Record your numbers in `worksheet.md` — the discussion
 hour compares worksheets, and T2.3 after lunch reuses your T1.2 numbers.
 
 Ground rules that make this realistic:
@@ -13,15 +13,13 @@ Ground rules that make this realistic:
   pins cost. Re-run them after each change.
 - Write your finding down (the guilty frame, the retained class, the monitor)
   **before** opening the source. The profiler convicts; the source only
-  confirms. If you catch yourself browsing code for something that "looks
-  slow", you are guessing again.
+  confirms. Avoid browsing code for something that "looks slow".
 - Fixes are yours to design. Sketches are on the [[Solutions]] page — resist
   it for the hour. If you fall behind, the tags `fixed-d1` … `fixed-d3` let
-  you jump to any station.
+  you jump to any intermediate step.
 
 Each task also carries a ***without JProfiler*** note: the same conviction
-with free tooling only. The findings are reproducible without a license; the
-guided workflow is what the license buys.
+with free tooling only.
 
 ### Task 1.1 — the hotspot
 
@@ -87,7 +85,7 @@ flattens under the same script.
 > [Eclipse MAT](https://eclipse.dev/mat/): the Dominator Tree and *Path to GC
 > Roots → exclude weak references* give the identical conviction.
 
-### Task 1.4 — the contention *(stretch)*
+### Task 1.4 — the contention
 
 With the leak fixed, serve mode can run hard. Run it unpaced with a growing
 worker count:
