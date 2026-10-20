@@ -6,10 +6,6 @@ decision procedure that consumes exactly the numbers the profiler produces.
 The order is deliberate: Part 1 produces the evidence (allocation rates, pause
 telemetry), Part 2's decision framework consumes it.
 
-> Performance work is evidence work: the profiler tells you what your program
-> actually does, and the GC choice follows from measured requirements — not
-> from guesswork, fashion, or the collector's marketing name.
-
 The workshop assumes working Java knowledge — reading streams, records, and
 sealed types is enough — and depends on **no previous course** in this series.
 Where a topic deserves more depth than it gets here, a "see also" points at
@@ -26,9 +22,7 @@ this course's example knowingly echoes) or
 | 1h exercises | [[Profiling Exercises]] — find and fix four planted defects | [[GC Exercises]] — measure one workload under five GCs |
 | 1h discussion | [[Profiling Discussion]] — solutions, then profiling *your* projects | [[GC Discussion]] — solutions, then a GC decision for *your* next project |
 
-Sample timetable: 09:00 lecture 1 · 11:00 exercises 1 · 12:00 discussion 1 ·
-13:00 lunch · 14:00 lecture 2 · 16:00 exercises 2 · 17:00 discussion 2 · 18:00
-end. There is also a [[Solutions]] page; try the tasks yourself before reading
+There is also a [[Solutions]] page; try the tasks yourself before reading
 it, and fill in the `worksheet.md` template as you go — the discussion hours
 compare worksheets across machines.
 
@@ -45,14 +39,13 @@ pin behaviour; the profiler pins cost.
 
 Git tags mark the stations of the day: `seeded` (all four defects), `fixed-d1`
 … `fixed-d3`, `fixed-all`, and `allocation-storm` (everything fixed *except*
-the churn — Part 2's punchline). If you fall behind during the exercises,
+the churn for Part 2). If you fall behind during the exercises,
 `git checkout` the tag you need and continue.
 
 ## Setup
 
 **Workshop participants** work on their own machines — a Temurin 25 JDK,
-Eclipse, and a licensed JProfiler 15 — because profiling your real environment
-is part of the point. Clone the repository, run `mvn test` (green means your
+Eclipse, and a licensed JProfiler 15. Clone the repository, run `mvn test` (green means your
 environment works), and open the project in Eclipse. Profile either through
 the JProfiler Eclipse integration (JProfiler installs a *Profile As* launch
 mode) or by starting the JVM from the JProfiler GUI. Any Temurin 25 update
