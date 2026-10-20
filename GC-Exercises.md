@@ -108,21 +108,27 @@ Return to the fixed code afterwards: `git checkout fixed-all`.
 
 ### Task 2.4 — Epsilon as an instrument *(stretch)*
 
-Measure the workload's raw allocation rate with no collector in the way:
+Count how many bytes the same work allocates, with no collector in the way:
 
 ```console
 me@java-dev:~/java-profiling-gc$ run/batch-epsilon.sh 20 20000
-me@java-dev:~/java-profiling-gc$ tail -1 logs/batch-epsilon.log
+me@java-dev:~/java-profiling-gc$ grep 'Heap:' logs/batch-epsilon.log | tail -1
 ```
 
-The final heap-usage line divided by the runtime is the allocation rate; if
-the run instead dies with an `OutOfMemoryError`, that is the documented,
-expected outcome — divide the 2 GB heap by the seconds it survived. Do it on
-`fixed-all` and once more on `allocation-storm` and compare with JProfiler's
-allocation telemetry from T1.2: two instruments, one quantity — they should
-agree within tens of percent, and you should be able to say why they don't
-agree exactly (Epsilon counts *all* allocation, including the JIT's and the
-harness's).
+Epsilon never frees anything, so the final heap usage is everything the run
+allocated. Do it on `fixed-all` and once more on `allocation-storm` — same
+400k lines both times — and divide: how many times more bytes does the storm
+allocate for the same work? (If a run dies with an `OutOfMemoryError`
+instead, that is the documented outcome of Epsilon; shrink the input.)
+
+Then ask JProfiler the same question: profile the same two batch runs with
+allocation recording on from the start (choose a recording profile with
+allocation recording as the *Initial recording profile* in the session
+startup dialog), and read the total allocated bytes from the allocation call tree or
+Allocation Hot Spots. Two instruments, one ratio — they should roughly agree,
+and you should be able to say why the absolute bytes don't (Epsilon counts
+*all* allocation, including the JIT's and the harness's; allocation
+recording attributes Java-level allocation sites).
 
 ---
 

@@ -77,13 +77,21 @@ me@java-dev:~/java-profiling-gc$ run/serve-leak.sh
 ```
 
 Watch the progress lines (or JProfiler's memory telemetry): heap in use climbs
-monotonically and the run eventually dies with an `OutOfMemoryError`. Convict
-the leak with the **Heap Walker**: take a snapshot, wait ten seconds, take
-another, **diff** them. The biggest accumulating object type leads via
-dominators to one collection; **Paths to GC Roots** names the reference chain
-that keeps it alive. Write down the GC root, then fix the leak with a bound
-(any reasonable eviction policy passes the tests). Verify the heap curve
-flattens under the same script.
+monotonically and the run eventually dies with an `OutOfMemoryError` — after
+a minute or two, so start convicting right away. Convict the leak with the
+**Heap Walker**: invoke **Mark Heap**, wait ten seconds, take a heap snapshot,
+and click **Use new** to keep only the objects allocated since the mark.
+Among them, find the types that accumulate. JDK types like `byte[]` and
+`String` top the list but say nothing; pick the first *application* class.
+Its **merged dominating references** lead to one collection; **Show Paths To
+GC Root** on any single instance names the reference chain that keeps it
+alive. Write down the GC root, then fix the leak with a bound (any reasonable
+eviction policy passes the tests). Verify under the same script that
+heap-after-GC — the valleys of the memory telemetry's zigzag, or the garbage
+collector probe's *Used Heap* telemetry — stays flat. Give it a few minutes:
+the fixed run also climbs at first, and only the level after the first big
+drop counts. Why the drop comes so late is a question worth taking to the
+afternoon.
 
 > *Without JProfiler:* two heap dumps with
 > `jcmd <pid> GC.heap_dump /tmp/before.hprof` (and `after.hprof`), opened in
@@ -103,10 +111,13 @@ me@java-dev:~/java-profiling-gc$ run/serve-contention.sh 32
 
 Record queries/second for each. Throughput stops scaling far below your core
 count. Show *why* in the **Thread History** (the workers turn red), then name
-the guilty object in **Monitor Usage** or the **Locking Graphs**. Fix it —
-narrow the lock, or restructure so the expensive part happens outside it —
-and show the same run turns green and scales. Worksheet: the queries/s table,
-seeded vs fixed.
+the guilty object in **Monitor Usage** or the **Locking Graphs** (monitor
+data is a recording — start it, or the views stay empty). Fix it — narrow
+the lock, or restructure so the expensive part happens outside it — and show
+that the same runs get faster and that the workers stay green up to about
+your physical core count. Then raise the worker count beyond it and look
+again: which monitor do the workers block on *now*? Worksheet: the queries/s
+table, before and after the fix.
 
 > *Without JProfiler:* JFR's `jdk.JavaMonitorEnter` events (JMC's Lock
 > Instances page) rank contended monitors; even three thread dumps in a row

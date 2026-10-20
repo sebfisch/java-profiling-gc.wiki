@@ -16,39 +16,17 @@ does not matter, some code matters enormously, and the whole game is telling
 the two apart. The profiler is precisely the instrument that finds the critical
 3% — this course is about asking it the right questions.
 
-## Four guesses, three of them wrong
+## How this lecture runs: probes, written live
 
-Batch mode of the statement service processes a million feed lines:
-
-```console
-me@java-dev:~/java-profiling-gc$ mvn -q compile
-me@java-dev:~/java-profiling-gc$ java -cp target/classes sebfisch.statements.BatchMain
-batch mode: 50 accounts, 1000000 feed lines, seed 25
-ingested   1000000 lines (990094 unique transactions) in 111.2 s
-...
-throughput 8983 tx/s
-```
-
-Nine thousand transactions per second, for parsing a line and putting a record
-in a map. Before we attach anything, four educated guesses — all of them plausible:
-
-1. *"It's the timestamp parsing — date/time formatting is notoriously slow."*
-2. *"It's the string splitting — regexes on every line."*
-3. *"It's GC pressure — look how much garbage a million parses make."*
-4. *"It's the synchronized store — lock overhead on every insert."*
-
-One of these is right. The point of the next two hours is that you cannot know
-*which* without measuring — and that measuring takes about a minute. (We
-return to this program at the end of the CPU section; write your own guess
-down now.)
-
-## Micro-demos first: `probes/`
-
-Every JProfiler view is introduced twice. First on a **probe** — a tiny,
-single-pathology program of about thirty lines where the view's output is
-unambiguous — then on the statement service, where the same signal sits
-inside realistic noise. The probes are executable specifications of what a
-view shows:
+Every JProfiler view is introduced on a **probe** — a tiny, single-pathology
+program of about thirty lines where the view's output is unambiguous. The
+probes are written live, from an empty class, and then run under JProfiler
+while we read the view that convicts them. Writing them in front of you is the
+point: you know exactly what the program does, so you can judge whether the
+profiler tells the truth about it. The exercise block then hands you the
+statement service, where the same signals sit inside realistic noise and
+nobody tells you which pathology to look for. The probes are executable
+specifications of what a view shows:
 
 | Probe | Pathology | View that convicts it |
 |---|---|---|
@@ -58,10 +36,13 @@ view shows:
 | `probes.LockContention` | one global lock | Threads → Thread History, Monitors → Locking Graphs |
 
 Each probe runs until interrupted and prints a heartbeat, so there is
-something live to attach to:
+something live to attach to. Run them through `run/probe-*.sh` or the
+matching Eclipse launch configuration (*Profile As* with the JProfiler
+plugin):
 
 ```console
-me@java-dev:~/java-profiling-gc$ java -cp target/classes sebfisch.probes.CpuHotspot
+me@java-dev:~/java-profiling-gc$ run/probe-hotspot.sh
+GC log: logs/probe-hotspot.log
 102 rounds, 204000 needles found
 205 rounds, 410000 needles found
 ...
@@ -125,18 +106,12 @@ it. Call Tree answers "what is this thread doing?"; Hot Spots answers "which
 method should I open in the editor?". The **Call Graph** adds the view across
 call paths when the same method is reached from several places.
 
-Now the statement service, live: batch mode under sampling, one minute of
-recording. The call tree's spine runs into `TransactionStore.add` — though
-the self-time ranking in Hot Spots will try to talk you out of it, which is
-the exercise block's first lesson in distrusting an instrument. Guess 4
-blamed this method for its `synchronized` — the profiler agrees on the
-*method* but not on the *reason*, and the difference decides the fix. (The exercise block makes you find the
-exact line; no spoilers here.) Guesses 1–3 — timestamp parsing, splitting,
-GC — are all *visible* in the profile, all real, and all together account for
-a few percent. Three plausible code reviews would have "optimized" code that
-barely matters.
+A probe is the easy case: one method does all the work, and every instrument
+agrees. Real code is less obliging — on the statement service, the self-time
+ranking in Hot Spots will try to talk you out of the right answer, which is
+the exercise block's first lesson in distrusting an instrument.
 
-Equally important: after the fix, profile again. The same view on healthy code
+Equally important: after a fix, profile again. The same view on healthy code
 shows a flat, wide profile — many small contributors, no spine — and *that*
 is what you should expect to see most of the time. Knowing what healthy looks
 like is half the skill; it is what licenses you to stop.
@@ -169,14 +144,18 @@ field `SEEN`.
 The workflow that corners real leaks is the **two-snapshot diff**: snapshot,
 wait (or exercise the suspected operation), snapshot again, and look at what
 *accumulated between* the snapshots. A leak is not "the heap is big"; a leak
-is "the same population grows monotonically with use". Serve mode of the
+is "the same population grows monotonically with use". JProfiler builds the
+diff into the Heap Walker: **Mark Heap**, wait, take the snapshot, and
+**Use new** keeps only what was allocated since the mark. Serve mode of the
 statement service has exactly one such population — finding it is exercise
 T1.3.
 
 Below both tools sits the **GC telemetry** (the Memory and GC probes'
 timelines): heap after collection over time, collection frequency, time spent
-in GC. A sawtooth whose valleys rise is a leak; a sawtooth with frantic teeth
-and flat valleys is churn. These two numbers — **allocation rate** and
+in GC. A sawtooth whose valleys keep rising even after the collector has
+swept the old generation is a leak; a sawtooth with frantic teeth and flat
+valleys is churn. (Valleys from young collections alone can rise for minutes
+in perfectly healthy code — T1.3 shows it.) These two numbers — **allocation rate** and
 **live-set size** — are the two workload parameters the second half of
 the course runs on.
 
@@ -227,5 +206,39 @@ Five things the profiler will not tell you:
 5. **Percentiles, never averages** for anything latency-shaped. An average
    latency is a number nobody experiences; the p99 is one in a hundred
    requests.
+
+## 6. Before the exercises: the statement service
+
+If time permits, a tour of the code the exercise block works on, closing with
+a prediction. The service ingests a feed of CSV lines (`account;cents;timestamp`)
+and answers questions about accounts, in two modes:
+
+- **Batch mode** (`BatchMain`): parse the whole feed with `Csv.parse`, put
+  every transaction into the `TransactionStore` (which drops duplicate
+  deliveries), then compute monthly statements per account with
+  `StatementService`. Metric: transactions per second, plus a checksum that
+  must not change when you optimize.
+- **Serve mode** (`ServeMain`): a feed thread keeps ingesting while worker
+  threads answer balance queries through `StatementService.reportFor`, which
+  caches its reports; every operation is recorded in the shared `AuditLog`.
+  Metrics: queries per second and latency percentiles.
+
+Then the run that motivates the first task:
+
+```console
+me@java-dev:~/java-profiling-gc$ java -cp target/classes sebfisch.statements.BatchMain
+batch mode: 50 accounts, 1000000 feed lines, seed 25
+ingested   1000000 lines (990094 unique transactions) in 111.2 s
+...
+throughput 8983 tx/s
+```
+
+Nine thousand transactions per second, for parsing a line and putting a record
+in a map. Now that you have seen the code: where would you look first? Write
+your guess down — for batch mode and for serve mode — before the exercise
+block starts. Plausible candidates are not hard to find (date parsing on every
+line, regexes, the `synchronized` methods, garbage from a million parses);
+the exercises measure which of them matter, and the discussion compares your
+guesses with the measurements.
 
 Continue with the [[Profiling Exercises]].

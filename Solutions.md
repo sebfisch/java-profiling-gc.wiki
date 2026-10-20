@@ -120,17 +120,42 @@ public static Transaction parse(String line) {
 **Expected shape:** allocated bytes per line roughly halve and the GC log gets
 correspondingly quieter, while the *live* heap curve is unchanged (churn was
 never a leak). Author's machine, 400k-line batch under Epsilon (which counts
-every allocated byte): 1,578 MB seeded-parser vs 801 MB fixed; batch
+every allocated byte): 1,578 MB before vs 801 MB after the fix; batch
 throughput 190k → 310k tx/s. Keep your before/after GC counts — T2.3 wants
 them.
 
 ## Task 1.3 — the leak
 
-**The conviction.** Two Heap Walker snapshots ten seconds apart in a
-`run/serve-leak.sh` run, diffed: the accumulating population is
-`BalanceReport` instances (and their key strings), dominated by a single
+**The conviction.** Mark Heap, ten seconds, heap snapshot, *Use new* in a
+`run/serve-leak.sh` run: the accumulating population is `BalanceReport`
+instances (and their key and summary strings), dominated by a single
 `HashMap`. Paths to GC Roots ends at the static field
 `StatementService.REPORT_CACHE` — that is the GC root to write down.
+
+What the ten seconds add, from a pair of class histograms on the author's
+machine: `byte[]` and `String` +327k instances each, `BalanceReport`,
+`HashMap$Node` and `Instant` +163k each — one cache entry per query, growing
+in lockstep. The JDK types lead by bytes, but only the first application
+class names the culprit. Two equivalent routes:
+
+- *Live:* Live Memory → All Objects → **Mark Current Values**, wait, sort by
+  the Difference column; then a heap snapshot for the references.
+- *Saved snapshots:* Compare Snapshots in New Window → Create Memory
+  Comparison → Objects comparison; then the second snapshot's Heap Walker
+  for the references.
+
+Why diff at all, when the Heap Walker's *Biggest Objects* points at the same
+`HashMap` directly? Because biggest is not growing: in batch mode the
+`TransactionStore` is the biggest object, legitimately, and leaks nothing.
+The diff shows *what accumulates*; Paths to GC Roots shows *why it stays*.
+In the References tab, plain *incoming references* lists one row per
+instance (hence many identical `BalanceReport` rows, each with its own path
+to the root); the *merged* views group the whole set by class, which is why
+*Show Paths To GC Root* is unavailable there — *merged dominating
+references* answers the same question for all instances at once. The server
+dies after a minute or two; if it beat you, add
+`-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=logs/` and open the dump
+post mortem — at that point the cache dominates without any diff.
 
 **Why it leaks:** the cache key is `account + "@" + asOf`, and serve mode
 passes `Instant.now()` — every query mints a fresh key, so the "cache" has a
@@ -154,7 +179,26 @@ say — is a better cache and also passes; the exercise only demands the leak
 gone.)
 
 **Expected shape:** under the same script, heap-after-GC goes from a
-staircase climbing to `OutOfMemoryError` to a flat line for the whole run.
+staircase climbing to `OutOfMemoryError` to a flat line — but not right
+away. In JProfiler's memory telemetry, heap-after-GC is the line through the
+valleys of the zigzag (each drop is a collection); the garbage collector
+probe plots it directly under *Custom Probes → Garbage Collection →
+Telemetries → Used Heap*.
+
+The fixed run starts out looking like the leak: the valleys climb for a
+couple of minutes. G1 runs only young collections at first, and objects that
+were promoted to the old generation before dying stay there, because a young
+collection never looks at old regions. Only when old-gen occupancy crosses
+the initiating threshold (IHOP, 45% of the heap by default) does a concurrent
+mark cycle run, and then the floor drops at once. Author's machine: valleys
+climb from ~40 MB to ~200 MB over 158 s, then `Pause Remark 199M->38M` — the
+old generation was almost all garbage — and from there on the valleys stay
+between 33 and 47 MB for the rest of the run, with mixed collections keeping
+old gen clean (and G1 shrinking the committed heap from 384 MB to 127 MB).
+The leaky version never gets that far: it dies after ~105 s, and its marking
+cycles reclaim next to nothing. So the verdict is the valley *after a marking
+cycle*, not the young-collection valleys before it — let the fixed run go
+past the first drop before you call it healthy.
 
 ## Task 1.4 — the contention
 
@@ -167,7 +211,7 @@ expensive part is *inside* the `synchronized` method: a fresh
 while holding the only lock in the system.
 
 **The fix:** format outside, lock only the two-word ring update (and hoist
-the formatter, which you already know how to do):
+the formatter):
 
 ```java
 public void record(String event, String detail) {
@@ -184,8 +228,35 @@ bound) is a fine stretch-of-the-stretch; the point is lock *narrowing* —
 hold time shrinks from microseconds to nanoseconds, so the lock stops being
 a bottleneck long before it stops being a lock.
 
-**Expected shape:** the thread history turns green and queries/s scales again.
-Author's machine, 16 workers unpaced: 149k → 752k queries/s (5×).
+**Expected shape:** `AuditLog` drops out of Monitor Usage and queries/s
+rises — but it does not scale with the worker count forever, because the
+bottleneck *moves*. Up to about the physical core count the workers stay
+practically green; beyond it they turn red again, now on a `LinkedHashMap`
+whose waiting threads sit in `StatementService.reportFor`. JProfiler shows
+the monitor by class, not by field name, but the stack trace makes it
+`REPORT_CACHE`, the bounded cache from the D3 fix. Every query takes that
+lock twice, for the `get` and the `put` — and since the key contains
+`Instant.now()`, the cache never hits, so the `put` happens every time.
+
+Author's machine (8 cores / 16 threads), 15-second unpaced runs, queries/s:
+
+| Workers | D4 before (`fixed-d3`) | D4 after (`fixed-all`) |
+|---|---|---|
+| 4 | 679k | 816k–1,171k |
+| 8 | 429k | 856k–966k |
+| 16 | 405k | 695k–1,216k |
+
+Before the fix throughput *drops* as workers are added; fixed throughput is 2–3×
+higher from 8 workers on, but flat. (The fixed runs are noisy and vary with
+the CPU set.) JFR with `jdk.JavaMonitorEnter#threshold=0ms` puts numbers on
+the colours: with 4 workers, the fixed code spends 2–6% of worker time
+blocked; with 8 workers, about 40% — 99% of the contended entries on
+`REPORT_CACHE`, a handful on `AuditLog`.
+
+Fixing a bottleneck exposes the next
+one, and the same view names it right away. Removing this one means a cache
+that can actually hit (round `asOf`), a concurrent map, or no cache at all —
+out of scope for the block, and a good discussion question.
 
 ## Task 2.1 — throughput shoot-out
 
@@ -250,11 +321,16 @@ measurements.
 
 ## Task 2.4 — Epsilon as an instrument
 
-Author's sample, 400k-line batch, `-Xmx6g` Epsilon: the fixed code allocated
-801 MB in 1.34 s ≈ **600 MB/s**; the storm variant 1,578 MB in 2.15 s ≈
-**730 MB/s** — and, more usefully, ~2× the bytes for the same work. JProfiler's
-allocation telemetry on the same runs reports the same order of magnitude but
-not the same figure: Epsilon counts *everything* (JIT scratch, the feed, the
-harness), while allocation recording samples and attributes only Java-level
-sites. Two instruments, one quantity, honest disagreement in the second
-digit — which is exactly the precision GC decisions need.
+Author's sample, `run/batch-epsilon.sh 20 20000` (400k lines, `-Xmx2g`):
+the fixed code allocated **801 MB**, the storm variant **1,593 MB** — about
+2.0 KB versus 4.0 KB per line, **~2× the bytes for the same work**. That
+factor is the result; the exercise deliberately asks for bytes, not bytes per
+second, because Epsilon is a good byte counter and a bad speedometer: with no
+young generation being recycled, every allocation lands in fresh memory, and
+the program runs slower than it would under a real collector.
+
+JProfiler's allocation recording on the same runs reports a similar factor
+but not the same absolute figures: Epsilon counts *everything* (JIT scratch,
+the feed, the harness), while allocation recording attributes Java-level
+allocation sites. Two instruments, one ratio, honest disagreement in the
+absolute bytes — the ratio is what the T2.3 conclusion rests on.

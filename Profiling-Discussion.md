@@ -13,8 +13,8 @@ Go task by task; ask for worksheets, not opinions.
 - **T1.1** — Did everyone convict the same frame? (They should — but ask who
   first wrote down `HashMap.merge`, and what made them doubt it: plausibility,
   instrumentation, JFR? That is safepoint bias, met in the wild.) Compare the
-  written-down guesses from the lecture's cold open against the profiler's
-  verdict: how many of the room's four guesses survived? Compare speedup
+  guesses written down after the code tour against the profiler's
+  verdict: how many of the room's guesses survived? Compare speedup
   factors across machines — the *absolute* throughputs differ, the *factor*
   clusters tightly. Why? (The defect is algorithmic; hardware scales both
   sides.)
@@ -25,10 +25,10 @@ Go task by task; ask for worksheets, not opinions.
   Compare eviction policies chosen for the fix: size bound, LRU, key redesign
   — all pass the tests, which is itself a point about tests pinning behaviour,
   not design.
-- **T1.4** — For those who reached it: at how many workers did seeded
-  throughput flatten on your machine, and what does that number have to do
-  with the lock hold time? Disagreements here are the most instructive in the
-  block.
+- **T1.4** — For those who reached it: at how many workers did
+  throughput before the fix flatten on your machine, and what does that number have to do
+  with the lock hold time? After the fix, which monitor took over beyond the
+  core count, and would you fix it too?
 
 The disagreements are the content: which view convicted a defect fastest,
 whose fix bought more than whose, and why the same defect costs differently on
@@ -54,11 +54,5 @@ system names, team names — on a shared board.
 4. **The standing question.** For services you own: do you know their
    allocation rate and live-set size right now? (This is the bridge to the
    afternoon — those two numbers are the GC decision's inputs.)
-
-**Optional add-on, if arranged with the organizer:** a guided, read-only
-ten-minute JProfiler session against one of the participants' own services in
-a sandbox — attach, thread history, one CPU recording, one telemetry read,
-detach. Nothing in the day depends on this; it happens only if environment and
-comfort allow.
 
 After lunch: [[Garbage Collectors]].
