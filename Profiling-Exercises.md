@@ -31,19 +31,24 @@ me@java-dev:~/java-profiling-gc$ java -cp target/classes sebfisch.statements.Bat
 throughput 8983 tx/s
 ```
 
-Profile it with **CPU sampling only** (the run lasts a couple of minutes —
-plenty). Find the hot spot, write down the guilty stack frame, then — and only
-then — open the source and fix it. The tests must stay green; note that the
-run prints a checksum, which must not change either. Record before/after
-throughput in the worksheet.
+Profile it with **CPU sampling** first (the run lasts a couple of minutes —
+plenty). Find the hot spot and ask whether the frame it names could plausibly
+cost that much. If not, distrust the instrument before the code: profile again
+with **instrumentation**, filtered narrowly to `sebfisch.*` (expect a much
+slower run), and compare the two views. Write down the guilty stack frame,
+then — and only then — open the source and fix it. The tests must stay green;
+note that the run prints a checksum, which must not change either. Record
+before/after throughput in the worksheet.
 
 Question worth answering in one sentence: *why* is this quadratic, and what
 input property does your fix rely on?
 
 > *Without JProfiler:* record with JFR and open the recording in JMC
 > (`java -XX:StartFlightRecording=duration=60s,filename=batch.jfr …`, then the
-> Method Profiling page), or print rough stacks the stone-age way with two or
-> three `jcmd <pid> Thread.print` dumps — the hot frame is in every one.
+> Method Profiling page). Do *not* trust the stone-age way of a few
+> `jcmd <pid> Thread.print` dumps here: they are taken at safepoints and show
+> the same frame every time — the wrong one. Try it anyway and compare with
+> JFR; the [[Solutions]] page explains the disagreement.
 
 ### Task 1.2 — the churn
 

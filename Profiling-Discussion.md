@@ -10,7 +10,9 @@ a self-review.)
 
 Go task by task; ask for worksheets, not opinions.
 
-- **T1.1** — Did everyone convict the same frame? (They should.) Compare the
+- **T1.1** — Did everyone convict the same frame? (They should — but ask who
+  first wrote down `HashMap.merge`, and what made them doubt it: plausibility,
+  instrumentation, JFR? That is safepoint bias, met in the wild.) Compare the
   written-down guesses from the lecture's cold open against the profiler's
   verdict: how many of the room's four guesses survived? Compare speedup
   factors across machines — the *absolute* throughputs differ, the *factor*

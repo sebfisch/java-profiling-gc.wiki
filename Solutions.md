@@ -25,11 +25,44 @@ your values will differ, your shapes should not. The complete fixes are on the
 
 ## Task 1.1 — the hotspot
 
-**The conviction.** CPU sampling, Hot Spots view, self-time ranking: nearly
-all time in `TransactionStore.add`, and the call tree shows it inside
+**The conviction.** Nearly all time is in `TransactionStore.add`, inside
 `List.contains` — a linear scan over the account's transaction list, once per
 insert. The stack frame to write down is `ArrayList.contains` (or its
-`indexOf`) called from `TransactionStore.add`.
+`indexOf`/`equals`) called from `TransactionStore.add`.
+
+**The trap on the way there.** JProfiler's CPU sampling — the default mode
+*and* async sampling — puts ~90% of self time on `HashMap.merge` and well
+under 1% on `ArrayList.contains`. The call tree's inclusive time still points
+at `TransactionStore.add`, which is enough to open the right method, but the
+Hot Spots view names the wrong line. Cross-examine before you convict:
+
+| Instrument | Top self-time frame |
+|---|---|
+| JProfiler sampling (default or async) | `HashMap.merge` ~90% |
+| JProfiler instrumentation, `sebfisch.*` | `ArrayList.contains` → `Transaction.equals` |
+| JFR (`settings=profile`) | `TransactionStore.add` ~96%, `HashMap.merge` < 0.2% |
+| `jcmd Thread.print` ×40 | `HashMap.hash` ← `HashMap.merge` in *every* dump |
+
+Instrumentation and JFR agree; the sampler is the odd one out. Two
+`merge` calls on a 50-key map cannot cost 90% of a run whose cost grows
+quadratically with account size — plausibility alone should make you
+suspicious.
+
+> **Sidebar — safepoint bias.** A classic sampler stops all threads and asks
+> each for its stack, but a thread running JIT-compiled code can only be
+> stopped and inspected at a *safepoint* poll. C2 inlines `contains` →
+> `indexOfRange` → `Transaction.equals` into `add`, and samples taken during
+> the hot scan are not attributed to it: the thread is reported at the next
+> poll it reaches, in the inlined `merge` that follows. The thread dumps show
+> this in pure form, 40 out of 40. Async sampling removes the *when* (it
+> samples at arbitrary instructions), but the frame still has to be
+> reconstructed from the JIT's debug information, and for heavily inlined code
+> that mapping can land on the wrong method, too — here it does. Instrumentation
+> sidesteps both problems because it counts at method entry and exit, at the
+> price of overhead; JFR's sampler resolved this case correctly. The lesson
+> generalizes: a sampler's self-time ranking is evidence, not a verdict — when
+> it names a frame that cannot plausibly be that expensive, re-measure with a
+> second instrument.
 
 **Why quadratic:** the *n*-th insert scans up to *n−1* predecessors, so
 ingesting an account of *n* transactions costs O(n²) equality checks — batch
@@ -52,7 +85,7 @@ if (!recent.add(transaction)) {
 **Expected shape:** throughput jumps by an order of magnitude or two and the
 checksum is unchanged. Author's machine: 8,983 → 380,808 tx/s (42×), tests
 green. After the fix, the same sampling session shows a flat profile — no
-spine — which is your license to stop.
+spine, and no `merge` hot spot either — which is your license to stop.
 
 ## Task 1.2 — the churn
 

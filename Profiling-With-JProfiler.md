@@ -126,10 +126,11 @@ method should I open in the editor?". The **Call Graph** adds the view across
 call paths when the same method is reached from several places.
 
 Now the statement service, live: batch mode under sampling, one minute of
-recording. Hot Spots says the time is in `TransactionStore.add`, and the call
-tree shows what it spends the time on. Guess 4 blamed this method for its
-`synchronized` — the profiler agrees on the *method* but not on the *reason*,
-and the difference decides the fix. (The exercise block makes you find the
+recording. The call tree's spine runs into `TransactionStore.add` — though
+the self-time ranking in Hot Spots will try to talk you out of it, which is
+the exercise block's first lesson in distrusting an instrument. Guess 4
+blamed this method for its `synchronized` — the profiler agrees on the
+*method* but not on the *reason*, and the difference decides the fix. (The exercise block makes you find the
 exact line; no spoilers here.) Guesses 1–3 — timestamp parsing, splitting,
 GC — are all *visible* in the profile, all real, and all together account for
 a few percent. Three plausible code reviews would have "optimized" code that
