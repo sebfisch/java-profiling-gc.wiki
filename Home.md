@@ -3,8 +3,6 @@ memory actually go** in a Java application, and **which garbage collector**
 should a new project pick. The first is answered with a profiler —
 [JProfiler](https://www.ej-technologies.com/jprofiler) — and the second with a
 decision procedure that consumes exactly the numbers the profiler produces.
-The order is deliberate: Part 1 produces the evidence (allocation rates, pause
-telemetry), Part 2's decision framework consumes it.
 
 The workshop assumes working Java knowledge — reading streams, records, and
 sealed types is enough — and depends on **no previous course** in this series.

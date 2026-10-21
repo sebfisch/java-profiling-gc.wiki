@@ -274,46 +274,61 @@ on 2–4 core laptops it does not have them.
 
 ## Task 2.2 — latency shoot-out
 
-Author's sample (60 s serves, paced, `-Xmx1g`):
+Author's sample (20 s serves, paced, `-Xmx1g`, three runs each):
 
 | | p50 | p99 | p99.9 |
 |---|---|---|---|
-| G1 | ~60 µs | ~2.3 ms | ~9 ms |
-| ZGC | ~60 µs | ~110 µs | scatter, ms-range |
-| Shenandoah | ~60 µs | ~110 µs | scatter, ms-range |
+| G1 | ~65 µs | ~2.6 ms | ~9 ms |
+| ZGC | ~65 µs | ~110 µs | scatter, 7–11 ms |
+| Shenandoah | ~65 µs | ~105 µs | scatter, 2–6 ms |
 
 The shapes: **p50 identical** (that is the pacer's floor, not the collector);
 **p99 is where G1's young pauses live** and where both concurrent collectors
-stay near the floor — a ~20× gap; **p99.9 and max scatter** across runs for
+stay near the floor — a ~25× gap; **p99.9 and max scatter** across runs for
 everyone, so rerun before drawing conclusions there, and treat ZGC vs
 Shenandoah as "close enough to discuss, too close to declare" unless your
-runs consistently disagree. On the headroom probe, expect G1's tail to
-thicken noticeably somewhere between 256 MB and 96 MB on this workload — the
-cliff's *location* varies, its existence does not.
+runs consistently disagree. Longer runs dilute the first seconds: at 60 s,
+G1's p99 settles near 1.9 ms and Shenandoah's p99.9 drops to ~0.2 ms, while
+ZGC's still scatters (1.6–8 ms), and none of the orderings change.
+
+On the headroom probe, G1's tail sits on a plateau from 1 GB down to 96 MB
+(p99 between 2.6 and 4.3 ms, p99.9 never worse than at 1 GB) and then falls
+off a cliff: p99 20–25 ms at 64 MB, ~38 ms at 48 MB, while the young
+collections in 20 s climb from 160 at 96 MB to 370 at 64 MB and 590 at
+48 MB. Heap after collection sits at 30–45 MB on this workload, so the cliff
+comes where the heap drops below about twice that. Its *location* varies
+with machine and workload, its existence does not.
 
 ## Task 2.3 — the allocation-rate lesson
 
-Author's sample, all under **the same G1, same flags** (serve at `-Xmx128m`
-to make the effect visible in a 60 s run; batch at `-Xmx1g`):
+Author's sample, all under **the same G1, same flags** (`-Xmx1g`, serve for
+20 s as in T2.2):
 
 | | fixed-all | allocation-storm |
 |---|---|---|
-| young collections (serve, 20 s) | 98 | 157 |
-| total pause time | 539 ms | 756 ms |
-| serve p99.9 | 6.2 ms | 8.4 ms |
-| batch tx/s | 451k | 388k |
+| young collections (serve) | 24 | 38 |
+| total pause time (serve) | 230 ms | 340 ms |
+| serve p99 | 2.6 ms | 5.1 ms |
+| serve p99.9 | 9.2 ms | 10.1 ms |
+| batch tx/s | 530k | 361k |
 
-And the cross-comparison that produces the day's sentence: the storm code
-under ZGC still loses its batch throughput (the tax *adds*, it does not
-cancel), while the fixed code under plain G1 already has a thinner tail than
-the storm under anything. The conclusion in the author's words — yours should
-be your own: *fixing the churn improved every collector's numbers at zero
-runtime cost; switching collectors moved cost between corners of the
-triangle. Fix the code first, then choose the collector.*
+And the cross-comparison that produces the day's sentence. Switching the
+storm code to ZGC does buy the serve tail back — p99 ~110 µs, thinner than
+the fixed code under G1 — but the bill arrives in batch: the storm under ZGC
+manages 297k tx/s, 44% behind the fixed code under G1, because ZGC's tax
+*adds* to the storm's instead of cancelling it. The fix, meanwhile, lifted
+batch throughput under both collectors (G1 +47%, ZGC +35%, to 400k) at no
+runtime cost. The conclusion in the author's words — yours should be your
+own: *fixing the churn improved every collector's numbers at zero runtime
+cost; switching collectors moved cost between corners of the triangle. Fix
+the code first, then choose the collector.*
 
-One honest observation to keep: the storm made G1 collect nearly twice as
-*often* but barely *longer* — pause length follows survivors, and churn dies
-young. "High allocation ⇒ long pauses" is folklore; what high allocation
+One honest observation to keep: the storm made G1 collect about one and a
+half times as *often* but not *longer* — about 9 ms per young collection in
+both runs. Pause length follows survivors, and churn dies young. The
+optional rerun at a small heap shows where frequency turns into tail: at
+96 MB the fixed code holds p99.9 near 6 ms while the storm's jumps to
+26–34 ms. "High allocation ⇒ long pauses" is folklore; what high allocation
 actually buys is *frequent* pauses, throughput loss, and a tail that thickens
 with shrinking headroom. This is why the lecture insists on measuring rather
 than reciting — even this course's own dramaturgy got corrected by its own

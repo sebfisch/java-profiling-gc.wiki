@@ -34,12 +34,12 @@ with the third; one in the middle pays a little on all three. The corners:
   the first two. Collectors differ several-fold here, and in containers the
   bill is per-replica.
 
-One slide of theory carries the whole cast: the **generational hypothesis** —
+One concept is central to how many collectors work: the **generational hypothesis** —
 most objects die young. A collector that segregates young objects can reclaim
 them cheaply and often, touching only survivors; this is why "generational"
 keeps appearing in JEP titles, and why *allocation rate* (how fast you create
 young objects) and *live set* (what refuses to die) are the two workload
-parameters that dominate everything else. This morning taught you to measure
+parameters that dominate everything else. The part on profiling taught to measure
 both — allocation recording for the rate, Heap Walker for the live set. That
 was the handover.
 
@@ -118,7 +118,7 @@ shares your cores and your memory bandwidth with the application (batch mode:
 394k tx/s — a ~30% throughput tax on this workload), and the colored-pointer
 machinery costs native memory. Latency is *bought*, not free. **Wins** strict
 tail-latency requirements and very large heaps (tens of GB to TB), where G1's pauses
-stretch and ZGC's do not. Serve mode: p99 drops from G1's ~2 ms to ~110 µs.
+stretch and ZGC's do not. Serve mode: p99 drops from G1's ~2.5 ms to ~110 µs.
 
 ### Shenandoah — `-XX:+UseShenandoahGC`
 
@@ -177,8 +177,8 @@ under G1, then ZGC, at `-Xmx256m`: both die with an `OutOfMemoryError` after
 about 24 s; ZGC's log shows `Allocation Stall` lines on the way down. No
 collector fixes a leak, and the concurrent one does not even die later.
 
-**Live set, stable, high rate — `probes.GcTriangle`, written live.** About
-sixty lines, three parts: a live set of `byte[1024]` chunks (300 MB by
+**Live set, stable, high rate — `probes.GcTriangle`**:
+a live set of `byte[1024]` chunks (300 MB by
 default), worker threads that allocate garbage and replace one live chunk in
 ten allocations — so the live set stays the same size but keeps turning over —
 and a ticker thread that sleeps one millisecond at a time and records how much
@@ -198,7 +198,7 @@ collectors hold it near the floor. Then shrink the live set
 to 8 ms, while the concurrent collectors barely move — stop-the-world pause
 time scales with the live set; concurrent collection decouples the two.
 
-Two more things the run shows, both worth saying out loud:
+Two more things the run shows:
 
 - **Latency is bought with headroom.** ZGC's log has 633 `Allocation Stall`
   lines at the defaults: the workers allocate faster than ZGC reclaims, and a
@@ -209,17 +209,17 @@ Two more things the run shows, both worth saying out loud:
 - **A probe is not an application.** The throughput and footprint lines do
   not follow the triangle here: the concurrent collectors allocate about 1.8×
   *faster* than Parallel, because a stop-the-world pause stops all the work of
-  a program that does nothing but allocate, and peak RSS is about 2.1–2.2 GB
+  a program that does nothing but allocate, and peak memory footprint is about 2.1–2.2 GB
   for everyone, because `-Xmx2g` sizes the heap. Throughput is measured where
   the application does real work — batch mode, T2.1 — and that is the point
   of step 4 of the decision procedure: mechanisms transfer, rankings have to
   be measured on your workload.
 
-## 4. Adjacent levers, flagged not taught
+## 4. Adjacent levers
 
 - **Heap sizing.** `-Xmx` is not an afterthought of the collector choice; it
   is half of it. Pause behaviour is a function of *headroom*: the same G1 on
-  the same workload has a fat tail at 128 MB and a thin one at 1 GB (T2.2
+  the same workload has a fat tail at 64 MB and a thin one at 1 GB (T2.2
   makes you find the cliff). In containers the JVM derives its default heap
   from the container's memory limit — make `-Xmx` (or
   `-XX:MaxRAMPercentage`) an explicit, reviewed decision per deployment.
@@ -236,7 +236,7 @@ Two more things the run shows, both worth saying out loud:
 
 ## 5. The decision procedure
 
-The deliverable of the day. One page; run it per new project, early, and again
+One page; run it per new project, early, and again
 whenever the workload changes materially.
 
 1. **Classify the workload.** Batch/pipeline, interactive service, or tiny
@@ -263,7 +263,7 @@ whenever the workload changes materially.
    the exercise block you are about to do *is* the rehearsal, scripts
    included.
 5. **Record the decision** — collector, flags, the two parameters, the
-   evidence, and the revisit trigger — in the project's ADR. A template is in
+   evidence, and the revisit trigger — in the project's decision record. A template is in
    [[GC Discussion]]; the discussion hour fills one in per team.
 
 Continue with the [[GC Exercises]].

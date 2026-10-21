@@ -31,13 +31,68 @@ not absolute values — hardware varies, shapes don't. Second, for latency read
 the percentile table the serve mode prints (its `LatencyRecorder` measures
 each query from its *scheduled* start, so pauses inflate the whole queue they
 delay — the coordinated-omission correction; the pacer itself contributes a
-constant few-tens-of-µs floor to p50, identical across collectors). Total GC
-pause time comes from the log:
+constant few-tens-of-µs floor to p50, identical across collectors). Pause
+count and total GC pause time come from the log, which lists every pause
+on a line of its own; `run/gc-pauses.sh` adds them up, per kind of pause
+and for all of them:
 
 ```console
-me@java-dev:~/java-profiling-gc$ grep -c "Pause Young" logs/batch-g1.log
-me@java-dev:~/java-profiling-gc$ grep "Pause" logs/batch-g1.log | tail -3
+me@java-dev:~/java-profiling-gc$ run/gc-pauses.sh logs/batch-g1.log
+logs/batch-g1.log
+   pauses         total         max  kind
+       14    326.123 ms   33.140 ms  Pause Young (Normal)
+        1     25.600 ms   25.600 ms  Pause Young (Concurrent Start)
+        1      0.819 ms    0.819 ms  Pause Remark
+        1      0.042 ms    0.042 ms  Pause Cleanup
+        1     23.663 ms   23.663 ms  Pause Young (Prepare Mixed)
+       18    376.247 ms   33.140 ms  all pauses
 ```
+
+The *all pauses* line goes into the worksheet. The kinds differ by
+collector; ZGC and Shenandoah list their short phase pauses separately.
+(Counting with `grep -c "Pause Young"` instead counts every pause twice:
+under `-Xlog:gc*` a pause logs one line when it starts and one, with its
+duration, when it ends.)
+
+### In Eclipse instead of a shell
+
+Every step below also works without a command line. `launch/` holds one
+Eclipse launch configuration per script, with the same JVM flags, the same
+log file, and the program arguments used below. The steps translate as
+follows:
+
+- **Switch to a tag** (`git checkout fixed-all`): right-click the project
+  › *Team › Switch To › Other… › Tags*, choose the tag, *Check Out*, and
+  confirm the detached-HEAD notice. Eclipse recompiles on its own; no
+  `mvn compile`.
+- **Preflight**: under *Window › Preferences › Java › Installed JREs*, a
+  Temurin 25 JDK must be listed, and the *JRE* tab of any configuration
+  under *Run › Run Configurations…* must resolve to it. A collector your
+  JDK does not ship fails on its first run with `Unrecognized VM option`
+  and `Could not create the Java Virtual Machine` in the Console: that is
+  your NO-GO line.
+- **Run a script** (`run/batch-g1.sh 100 20000`): *Run › Run
+  Configurations… › Java Application › batch-g1 › Run*. Results print to
+  the Console. Start the next run only after the Console header says
+  `<terminated>`.
+- **Read a log**: enable *Preferences › General › Workspace › Refresh
+  using native hooks or polling*, or press F5 on `logs/` after each run.
+  Then right-click a log › *Open With › Text Editor*.
+- **Sum the pauses** (`run/gc-pauses.sh logs/batch-g1.log`): select the
+  log in the Project Explorer, then run the `gc-pauses` configuration. It
+  works on whichever log is selected.
+- **Shrink the heap** (T2.2): right-click `serve-g1` in the Run
+  Configurations dialog › *Duplicate*, rename the copy (`serve-g1-512m`),
+  and on its *Arguments* tab change only the `-Xmx` value in *VM
+  arguments*. The rest of that line picks the collector and the log file.
+  Delete the whole line and you measure G1 with a heap of a quarter of
+  your RAM, which is a different experiment. A duplicate leaves the
+  tracked `serve-g1` configuration unchanged, so switching tags in T2.3
+  needs no `git stash`. If you edited a shared configuration anyway:
+  *Team › Stashes › Stash Changes…* before switching tags.
+- **Final heap of an Epsilon run** (T2.4, `grep 'Heap:' … | tail -1`): open
+  the log, press Ctrl+End, then press Ctrl+F and search for `Heap:`
+  with *Direction: Backward*.
 
 ### Task 2.1 — throughput shoot-out
 
@@ -62,9 +117,9 @@ interesting thing you will bring to the discussion.
 Serve mode under the three service-grade collectors, then a headroom probe:
 
 ```console
-me@java-dev:~/java-profiling-gc$ run/serve-g1.sh 8 60 5000 100000
-me@java-dev:~/java-profiling-gc$ run/serve-zgc.sh 8 60 5000 100000
-me@java-dev:~/java-profiling-gc$ run/serve-shenandoah.sh 8 60 5000 100000
+me@java-dev:~/java-profiling-gc$ run/serve-g1.sh 8 20 5000 100000
+me@java-dev:~/java-profiling-gc$ run/serve-zgc.sh 8 20 5000 100000
+me@java-dev:~/java-profiling-gc$ run/serve-shenandoah.sh 8 20 5000 100000
 ```
 
 Worksheet: p50 / p99 / p99.9 / max per collector. Expected shape: p50
@@ -75,9 +130,12 @@ concurrent collectors hold p99 near the floor. At p99.9 and max expect
 declaring (rerun before you conclude anything from one extreme sample).
 
 Then the headroom lesson: edit `-Xmx` in `run/serve-g1.sh` downward — 512m,
-256m, 128m — rerunning each time, until G1's tail degrades visibly. Worksheet:
-the `-Xmx` where it happened. Pause behaviour is a function of *headroom*, not
-just of collector.
+256m, 128m, 96m, 64m, 48m — rerunning each time, until G1's tail degrades
+visibly. Worksheet: the `-Xmx` where it happened. Expect a long plateau and
+then a cliff: p99 grows by a millisecond or two over the first steps, then
+jumps several-fold within a single step, once the heap is only a small
+multiple of what survives each collection. Pause behaviour is a function of
+*headroom*, not just of collector.
 
 ### Task 2.3 — the allocation-rate lesson
 
@@ -87,22 +145,29 @@ The morning's churn defect returns, one git tag away — everything fixed
 ```console
 me@java-dev:~/java-profiling-gc$ git stash && git checkout allocation-storm
 me@java-dev:~/java-profiling-gc$ mvn -q compile
-me@java-dev:~/java-profiling-gc$ run/serve-g1.sh 8 60 5000 100000   # same flags as T2.2
+me@java-dev:~/java-profiling-gc$ run/serve-g1.sh 8 20 5000 100000   # same flags as T2.2
 me@java-dev:~/java-profiling-gc$ run/batch-g1.sh 100 20000          # and the batch, same collector
 ```
 
-Same collector, same settings, same delivered load. Worksheet: the G1 serve
-percentiles and pause count next to T2.2's, and the batch tx/s next to
-T2.1's. Expected shape: the storm collects roughly twice as often, the serve
-tail thickens, and batch throughput drops by roughly a third — while p50
-barely moves. Then compare the *storm-under-G1* row with the
-*fixed-under-ZGC* row from T2.2 and write the conclusion in your own words in
-the worksheet. The intended one: **the churn fix helps under every collector
+Same collector, same settings, same delivered load: `-Xmx1g`, as in T2.2's
+shoot-out (the `git stash` above undoes your headroom edits). Worksheet: the
+G1 serve percentiles and pause count next to T2.2's, and the batch tx/s next
+to T2.1's. Expected shape: the storm collects about one and a half times as
+often, the serve p99 roughly doubles, and batch throughput drops by roughly
+a third — while p50 does not move. Then compare the *storm-under-G1* row
+with the *fixed-under-ZGC* row from T2.2 and write the conclusion in your own
+words in the worksheet. The intended one: **the churn fix helps under every collector
 and costs nothing at runtime; a collector switch buys one corner of the
 triangle and bills you for another. Fix the code first, then choose the
 collector.** (Also notice what the storm did *not* do: G1's pauses got more
-frequent much more than they got longer — pause length follows survivors, and
-churn dies young. Measured beats folklore, including this course's.)
+frequent, not longer — divide total pause time by pause count for both runs.
+Pause length follows survivors, and churn dies young. Measured beats
+folklore, including this course's.)
+
+If time permits, rerun both serves at the smallest `-Xmx` from your T2.2
+headroom probe where the fixed code's tail was still on the plateau. The
+storm has less headroom to spare and reaches the cliff first: there the
+fixed code's tail holds while the storm's p99.9 jumps several-fold.
 
 Return to the fixed code afterwards: `git checkout fixed-all`.
 
