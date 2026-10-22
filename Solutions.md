@@ -224,7 +224,7 @@ public void record(String event, String detail) {
 ```
 
 A lock-free design (striped rings, `ConcurrentLinkedQueue` with a separate
-bound) is a fine stretch-of-the-stretch; the point is lock *narrowing* —
+bound) is a fine exercise; the point is lock *narrowing* —
 hold time shrinks from microseconds to nanoseconds, so the lock stops being
 a bottleneck long before it stops being a lock.
 

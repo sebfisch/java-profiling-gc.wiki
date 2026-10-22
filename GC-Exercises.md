@@ -39,17 +39,21 @@ and for all of them:
 ```console
 me@java-dev:~/java-profiling-gc$ run/gc-pauses.sh logs/batch-g1.log
 logs/batch-g1.log
-   pauses         total         max  kind
-       14    326.123 ms   33.140 ms  Pause Young (Normal)
-        1     25.600 ms   25.600 ms  Pause Young (Concurrent Start)
-        1      0.819 ms    0.819 ms  Pause Remark
-        1      0.042 ms    0.042 ms  Pause Cleanup
-        1     23.663 ms   23.663 ms  Pause Young (Prepare Mixed)
-       18    376.247 ms   33.140 ms  all pauses
+   pauses         total         max  heap after  kind
+       14    307.349 ms   32.876 ms      153 MB  Pause Young (Normal)
+        1     23.727 ms   23.727 ms      307 MB  Pause Young (Concurrent Start)
+        1      0.754 ms    0.754 ms      432 MB  Pause Remark
+        1      0.073 ms    0.073 ms      490 MB  Pause Cleanup
+        1     20.518 ms   20.518 ms      319 MB  Pause Young (Prepare Mixed)
+       18    352.421 ms   32.876 ms      209 MB  all pauses
 ```
 
 The *all pauses* line goes into the worksheet. The kinds differ by
 collector; ZGC and Shenandoah list their short phase pauses separately.
+*Heap after* is the median heap in use right after the pauses of that kind;
+after a young pause that is roughly what survived the collection (Remark and
+Cleanup do not collect, so theirs still counts the full eden). ZGC and
+Shenandoah do not log heap sizes on their pause lines and show a dash.
 (Counting with `grep -c "Pause Young"` instead counts every pause twice:
 under `-Xlog:gc*` a pause logs one line when it starts and one, with its
 duration, when it ends.)
@@ -128,13 +132,26 @@ tail — G1's young pauses appear at p99 in the low milliseconds while both
 concurrent collectors hold p99 near the floor. At p99.9 and max expect
 *scatter*: single runs disagree there, which is worth discussing rather than
 declaring (rerun before you conclude anything from one extreme sample).
+The floor itself depends on the platform: the pacer sleeps between queries
+and counts a late wake-up as latency, and on Windows outside the container
+timed waits round up to about a millisecond — p50 sits near 0.75 ms there
+instead of tens of microseconds, and any p99 below that is hidden. Compare
+the tails, not the floor.
 
 Then the headroom lesson: edit `-Xmx` in `run/serve-g1.sh` downward — 512m,
 256m, 128m, 96m, 64m, 48m — rerunning each time, until G1's tail degrades
-visibly. Worksheet: the `-Xmx` where it happened. Expect a long plateau and
-then a cliff: p99 grows by a millisecond or two over the first steps, then
-jumps several-fold within a single step, once the heap is only a small
-multiple of what survives each collection. Pause behaviour is a function of
+visibly. Worksheet: the `-Xmx` where it happened, and at every step the
+`run/gc-pauses.sh logs/serve-g1.log` breakdown by kind — in particular the
+*heap after* of `Pause Young (Normal)`, which is what survives each
+collection. Expect a long plateau and then a cliff. On the plateau p99
+barely moves while pause count and total pause time climb: G1 collects
+more often, from about 128m on it marks the old generation continuously
+(Remark, Cleanup and mixed pauses join the list), but each pause stays as
+short as before. Then p99 jumps several-fold within a single step, once the
+heap is only a small multiple — under about twice — of what survives each
+collection; the breakdown names the cause, `Pause Full (G1 Compaction
+Pause)` appears: G1 runs out of room to copy survivors into and compacts
+the whole heap, stop-the-world. Pause behaviour is a function of
 *headroom*, not just of collector.
 
 ### Task 2.3 — the allocation-rate lesson
@@ -171,7 +188,7 @@ fixed code's tail holds while the storm's p99.9 jumps several-fold.
 
 Return to the fixed code afterwards: `git checkout fixed-all`.
 
-### Task 2.4 — Epsilon as an instrument *(stretch)*
+### Task 2.4 — Epsilon as an instrument
 
 Count how many bytes the same work allocates, with no collector in the way:
 

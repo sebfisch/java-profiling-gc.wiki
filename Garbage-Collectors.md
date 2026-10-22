@@ -94,7 +94,10 @@ be.
 Region-based and pause-target-driven: the heap is thousands of small regions,
 and G1 collects as many as fit in the pause budget
 (`-XX:MaxGCPauseMillis`, default 200 ms), mixing young and old regions as
-needed. The balanced **center** of the triangle — good throughput, bounded
+needed. It is *mostly* concurrent: old-generation marking runs alongside the
+application, but evacuation — copying survivors out of the collected regions
+— always stops the world, so on a workload whose garbage dies young its pauses
+are young evacuations, the same kind of work Parallel does. The balanced **center** of the triangle — good throughput, bounded
 pauses, moderate footprint, a little paid on each axis — and still actively improved (JDK 24's
 [JEP 475](https://openjdk.org/jeps/475) moved barrier expansion late in the
 JIT, a straight throughput gift). Batch mode: 527k tx/s, within 8% of

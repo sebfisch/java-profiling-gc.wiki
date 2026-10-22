@@ -53,9 +53,12 @@ input property does your fix rely on?
 ### Task 1.2 — the churn
 
 On the code with D1 fixed (yours, or `git checkout fixed-d1`), batch mode is
-fast but wasteful. Enable **allocation recording** in a batch run and read the
-**Allocation Hot Spots**: one call site dominates the allocated bytes. Fix
-*only the worst one* — resist the urge to golf every allocation — and compare
+fast but wasteful. Enable **allocation recording** and Garbage Collection statistics
+in a batch run and read the
+**Allocation Hot Spots**, filtering only methods in the package `sebfisch.*`: 
+one call site dominates the allocated bytes. Fix
+*only the worst one* (as long as it stays a hotspot) — 
+resist the urge to golf every allocation — and compare
 the GC telemetry (collections during the run, GC time) before and after.
 **Keep the numbers: T2.3 reuses them.**
 
