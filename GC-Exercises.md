@@ -54,6 +54,10 @@ collector; ZGC and Shenandoah list their short phase pauses separately.
 after a young pause that is roughly what survived the collection (Remark and
 Cleanup do not collect, so theirs still counts the full eden). ZGC and
 Shenandoah do not log heap sizes on their pause lines and show a dash.
+When ZGC falls behind, the log also has `Allocation Stall` lines, and a
+second table sums them per thread and for all threads: count, total, longest.
+A stall stops only the allocating thread, so it is not added to the pauses,
+and stalls of different threads overlap: their total can exceed the run time.
 (Counting with `grep -c "Pause Young"` instead counts every pause twice:
 under `-Xlog:gc*` a pause logs one line when it starts and one, with its
 duration, when it ends.)
@@ -156,7 +160,7 @@ the whole heap, stop-the-world. Pause behaviour is a function of
 
 ### Task 2.3 — the allocation-rate lesson
 
-The morning's churn defect returns, one git tag away — everything fixed
+The first part's churn defect returns, one git tag away — everything fixed
 *except* D2:
 
 ```console

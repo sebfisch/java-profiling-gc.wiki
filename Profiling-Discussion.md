@@ -1,7 +1,7 @@
 # Discussion 1 — Solutions, Then *Your* Applications
 
-One hour, two halves. The first half closes the exercises; the second half is
-the reason a discussion hour exists at all: mapping the morning onto the
+One hour, two halves. The first half closes the exercises; the second half
+maps the first onto the
 participants' own systems. (Facilitation notes are written to the person
 leading the session; if you are reading this solo, the questions still work as
 a self-review.)
@@ -53,6 +53,6 @@ system names, team names — on a shared board.
    "it's slow" ticket have looked like with a snapshot attached?
 4. **The standing question.** For services you own: do you know their
    allocation rate and live-set size right now? (This is the bridge to the
-   afternoon — those two numbers are the GC decision's inputs.)
+   second part — those two numbers are the GC decision's inputs.)
 
-After lunch: [[Garbage Collectors]].
+Part 2: [[Garbage Collectors]].

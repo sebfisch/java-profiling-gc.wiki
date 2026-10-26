@@ -8,7 +8,7 @@ From the [[Profiling Exercises]]:
 [Task 1.1](#task-11--the-hotspot) and [Task 1.3](#task-13--the-leak) are the
 heart of the block — one CPU conviction, one memory conviction; do those two
 and you have used every skill the lecture taught.
-[Task 1.2](#task-12--the-churn) matters most for the afternoon, because its
+[Task 1.2](#task-12--the-churn) matters most for the second part, because its
 numbers return in T2.3. [Task 1.4](#task-14--the-contention) only pays off if
 concurrency is your daily business; skipping it costs you nothing later.
 From the [[GC Exercises]]: [Task 2.1](#task-21--throughput-shoot-out) and

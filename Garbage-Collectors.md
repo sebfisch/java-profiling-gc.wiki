@@ -1,6 +1,6 @@
 # Choosing a Garbage Collector: Six Collectors, Three Axes, One Procedure
 
-The accompanying code is the same statement service as this morning — now as
+The accompanying code is the statement service from the first part — now as
 the measured workload under changing collectors. The run scripts live in
 `run/`.
 
@@ -134,7 +134,7 @@ full peer of ZGC. Its generational mode is still experimental
 ([JEP 404](https://openjdk.org/jeps/404), JDK 24), so the exercises run its
 classic single-generation mode. Batch mode: 330k tx/s — the same order of tax
 as ZGC. The genuinely interesting question — how it compares with generational
-ZGC *on this workload, on your machine* — is precisely what T2.2 measures.
+ZGC *on this workload, on your machine* — is what T2.2 measures.
 
 ### Epsilon — `-XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC`
 
@@ -161,7 +161,7 @@ parameters from section 1, one at a time. Numbers below are from the author's
 machine (8 cores / 16 threads, devcontainer); yours will differ in value, not
 in shape.
 
-**Allocation rate alone — `probes.AllocationChurn`** (from this morning).
+**Allocation rate alone — `probes.AllocationChurn`** (from the first part).
 Run it under G1, then Serial, for fifteen seconds each and read the GC log:
 hundreds of young collections, each a millisecond or two, heap-after-GC flat
 at about 1 MB. Serial even wins here — 852 pauses summing to 124 ms against
@@ -170,12 +170,9 @@ collection has almost nothing to copy, and Serial's simplicity costs least.
 A high allocation rate *without* a live set is cheap under every collector.
 Then switch to Epsilon: the JVM dies within seconds — with every byte it
 allocated still on the heap, which is what makes Epsilon the byte counter
-T2.4 uses. (Watch the heartbeat while it lasts: the probe builds strings
-several times slower than under G1, because every allocation now lands in
-fresh memory instead of a recycled young generation — Epsilon counts bytes
-well and speed badly.)
+T2.4 uses.
 
-**Live set, growing — `probes.MemoryLeak`** (from this morning). Run it
+**Live set, growing — `probes.MemoryLeak`** (from the first part). Run it
 under G1, then ZGC, at `-Xmx256m`: both die with an `OutOfMemoryError` after
 about 24 s; ZGC's log shows `Allocation Stall` lines on the way down. No
 collector fixes a leak, and the concurrent one does not even die later.
@@ -205,8 +202,10 @@ Two more things the run shows:
 
 - **Latency is bought with headroom.** ZGC's log has 633 `Allocation Stall`
   lines at the defaults: the workers allocate faster than ZGC reclaims, and a
-  stalled thread waits exactly like a paused one. Give the workers every core
-  (`run/probe-gc-triangle.sh 300 20 16`) and the stalls climb to 5,476, with a
+  stalled thread waits exactly like a paused one. `run/gc-pauses.sh` sums them
+  below the pauses: a few milliseconds of pauses, seconds of stalls. Give the
+  workers every core (`run/probe-gc-triangle.sh 300 20 16`) and the stalls
+  climb to 5,476, with a
   94 ms worst tick — the guarantee holds only while the collector has spare
   CPU and spare heap.
 - **A probe is not an application.** The throughput and footprint lines do
@@ -231,11 +230,10 @@ Two more things the run shows:
   header from 12 to 8 bytes; typical heaps get several percent smaller with
   no code change. A footprint lever *orthogonal* to collector choice — worth
   knowing it exists, worth measuring before relying on it.
-- **The honesty slide.** On small heaps with relaxed latency requirements,
+- **An honest remark.** On small heaps with relaxed latency requirements,
   *collector choice often matters less than allocation rate.* A half-day spent
-  removing churn (this morning's T1.2) routinely buys more than a collector
-  migration — and it helps under **every** collector. The exercises prove this
-  on purpose (T2.3).
+  removing churn (T1.2) routinely buys more than a collector
+  migration — and it helps under **every** collector (T2.3).
 
 ## 5. The decision procedure
 

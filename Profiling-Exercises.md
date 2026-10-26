@@ -4,7 +4,7 @@ The statement service ships with four planted performance defects, D1–D4.
 Each is the textbook case for one JProfiler view group, and each task below
 convicts one of them. The tasks are graded: do them in order, you can skip the last
 task. Record your numbers in `worksheet.md` — the discussion
-hour compares worksheets, and T2.3 after lunch reuses your T1.2 numbers.
+hour compares worksheets, and T2.3 in the second part reuses your T1.2 numbers.
 
 Ground rules that make this realistic:
 
@@ -94,7 +94,7 @@ heap-after-GC — the valleys of the memory telemetry's zigzag, or the garbage
 collector probe's *Used Heap* telemetry — stays flat. Give it a few minutes:
 the fixed run also climbs at first, and only the level after the first big
 drop counts. Why the drop comes so late is a question worth taking to the
-afternoon.
+second part.
 
 > *Without JProfiler:* two heap dumps with
 > `jcmd <pid> GC.heap_dump /tmp/before.hprof` (and `after.hprof`), opened in
