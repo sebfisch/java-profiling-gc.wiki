@@ -40,6 +40,22 @@ Git tags mark the stations of the day: `seeded` (all four defects), `fixed-d1`
 the churn for Part 2). If you fall behind during the exercises,
 `git checkout` the tag you need and continue.
 
+The tags are moved when the course material is updated. If you cloned
+before an update, a plain `git pull` brings the new `main` but leaves your
+tags where they were, without a warning. Update them explicitly:
+
+- **Command line**: `git fetch --tags --force`, then check out your tag
+  again (`git checkout fixed-all`) — a checkout made before the fetch still
+  shows the old code.
+- **Eclipse**: right-click the project › *Team › Remote › Fetch From…*,
+  select `origin`, *Next*, click *Add All Tags Spec*, then *Force Update All
+  Specs*, and *Finish*. Leave *Save specifications in 'origin'
+  configuration* unchecked. Then switch to your tag again (see
+  [[GC Exercises]], *In Eclipse instead of a shell*).
+
+Commit or stash your own changes first; your local branches are not
+touched.
+
 ## Setup
 
 **Workshop participants** work on their own machines — a Temurin 25 JDK,
