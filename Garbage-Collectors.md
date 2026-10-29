@@ -230,6 +230,22 @@ Two more things the run shows:
   header from 12 to 8 bytes; typical heaps get several percent smaller with
   no code change. A footprint lever *orthogonal* to collector choice — worth
   knowing it exists, worth measuring before relying on it.
+- **Explicit GC — `System.gc()`.** Leave scheduling to the collector. The
+  call requests a full collection: stop-the-world under Parallel and (by
+  default) G1, a full concurrent cycle the caller waits for under ZGC and
+  Shenandoah, ignored by Epsilon — and it disturbs the heuristics the modern
+  collectors tune from observation. The old motive, handing memory back to
+  the OS when idle, is now built in (G1's `-XX:G1PeriodicGCInterval`,
+  [JEP 346](https://openjdk.org/jeps/346); ZGC and Shenandoah uncommit on
+  their own). Some JDK code calls it for you (RMI's distributed GC, direct
+  buffer exhaustion — which is why `-XX:+DisableExplicitGC` can backfire;
+  G1's `-XX:+ExplicitGCInvokesConcurrent` is the gentler switch); the GC log
+  names the cause `System.gc()`. Legitimate uses are benchmarks and
+  diagnostics, and from outside `jcmd <pid> GC.run` does the same without a
+  code change. The GC-facing APIs worth using are `java.lang.ref.Cleaner`
+  instead of finalization ([JEP 421](https://openjdk.org/jeps/421)),
+  weak/soft references for caches, and `GarbageCollectorMXBean` or JFR
+  events for monitoring.
 - **An honest remark.** On small heaps with relaxed latency requirements,
   *collector choice often matters less than allocation rate.* A half-day spent
   removing churn (T1.2) routinely buys more than a collector

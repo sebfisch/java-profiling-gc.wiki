@@ -268,7 +268,7 @@ Expected ordering, and the author's sample row (2M lines, `-Xmx1g`):
 
 The shape that matters: **Parallel wins; G1 is within ~10%; the concurrent
 collectors pay a 30–45% throughput tax; Serial wastes every core but one.**
-Seen, not believed. If Serial *beat* a concurrent collector on your machine,
+If Serial *beat* a concurrent collector on your machine,
 that is the expected shape too — concurrent collection needs spare cores, and
 on 2–4 core laptops it does not have them.
 
@@ -312,14 +312,13 @@ Author's sample, all under **the same G1, same flags** (`-Xmx1g`, serve for
 | serve p99.9 | 9.2 ms | 10.1 ms |
 | batch tx/s | 530k | 361k |
 
-And the cross-comparison that produces the day's sentence. Switching the
+Switching the
 storm code to ZGC does buy the serve tail back — p99 ~110 µs, thinner than
 the fixed code under G1 — but the bill arrives in batch: the storm under ZGC
 manages 297k tx/s, 44% behind the fixed code under G1, because ZGC's tax
 *adds* to the storm's instead of cancelling it. The fix, meanwhile, lifted
 batch throughput under both collectors (G1 +47%, ZGC +35%, to 400k) at no
-runtime cost. The conclusion in the author's words — yours should be your
-own: *fixing the churn improved every collector's numbers at zero runtime
+runtime cost. The conclusion: *fixing the churn improved every collector's numbers at zero runtime
 cost; switching collectors moved cost between corners of the triangle. Fix
 the code first, then choose the collector.*
 
